@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101c2c">
+<meta name="description" content="Пиксельная браузерная игра о морской рыбалке: точный заброс, редкая рыба, мутации и улучшение снастей.">
+<link rel="icon" type="image/png" href="./favicon.png">
+<title>Морской клёв — пиксельная рыбалка</title>
+<style>
+:root{
+  --ink-0:#09131f;--ink-1:#101c2c;--ink-2:#182b3c;--ink-3:#24445a;
+  --paper:#e8f1df;--muted:#9db7b2;--gold:#ffd166;--coral:#ef6f6c;
+  --mint:#70d6a5;--cyan:#59c3c3;--line:#3e6272;--shadow:#050b12;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{color-scheme:dark;background:var(--ink-0)}
+body{min-height:100dvh;font-family:"Courier New",ui-monospace,monospace;color:var(--paper);background:var(--ink-0);line-height:1.5;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.16;background-image:linear-gradient(90deg,transparent 50%,#193246 50%),linear-gradient(transparent 50%,#193246 50%);background-size:4px 4px}
+button{font:700 14px/1.2 "Courier New",ui-monospace,monospace;letter-spacing:.04em;color:var(--paper);background:var(--ink-2);border:2px solid var(--line);border-radius:0;padding:11px 14px;cursor:pointer;box-shadow:3px 3px 0 var(--shadow);transition:transform .12s ease-out,background-color .12s ease-out,border-color .12s ease-out}
+button:hover:not(:disabled){background:var(--ink-3);border-color:var(--paper);transform:translate(-1px,-1px)}
+button:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 var(--shadow)}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+button:disabled{cursor:not-allowed;opacity:.45;box-shadow:none}
+button.primary{color:var(--ink-0);background:var(--gold);border-color:#fff0a6}
+button.primary:hover:not(:disabled){background:#ffe19a;border-color:var(--paper)}
+button.danger{border-color:var(--coral);color:#ffb3ad}
+button.small{padding:8px 10px;font-size:12px}
+[hidden]{display:none!important}
+.app{position:relative;width:min(1180px,100%);margin:0 auto;padding:20px 20px 28px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand-mark{width:38px;height:38px;flex:0 0 auto;background:var(--gold);box-shadow:inset -8px -8px 0 #e68a4e,5px 5px 0 var(--shadow);position:relative}
+.brand-mark::after{content:"";position:absolute;width:18px;height:8px;left:6px;top:14px;background:var(--ink-1);box-shadow:6px -6px 0 var(--ink-1),-4px 6px 0 var(--ink-1)}
+h1{font-size:clamp(18px,3vw,27px);line-height:1;letter-spacing:.06em;text-transform:uppercase}
+.brand p{font-size:11px;color:var(--muted);letter-spacing:.13em;margin-top:5px;text-transform:uppercase}
+.top-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);border:2px solid var(--line);background:var(--ink-1);margin-bottom:14px;box-shadow:5px 5px 0 var(--shadow)}
+.stat{padding:9px 12px;border-right:2px solid var(--line);min-width:0}
+.stat:last-child{border-right:0}
+.stat-label{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.1em}
+.stat-value{display:block;color:var(--gold);font-size:clamp(15px,2.4vw,21px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game-layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;align-items:start}
+.screen-column{min-width:0}
+.screen-frame{position:relative;width:100%;aspect-ratio:16/9;background:#17324a;border:3px solid var(--line);box-shadow:6px 6px 0 var(--shadow);overflow:hidden}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;cursor:crosshair}
+.canvas-caption{display:flex;justify-content:space-between;gap:12px;margin-top:9px;color:var(--muted);font-size:11px}
+.action-dock{display:grid;grid-template-columns:1fr auto;gap:12px;margin-top:14px;align-items:stretch}
+.action-button{min-height:58px;font-size:17px;background:var(--coral);color:var(--ink-0);border-color:#ffb199}
+.action-button:hover:not(:disabled){background:#ff9b85;border-color:var(--paper)}
+.hint{align-self:center;color:var(--muted);font-size:12px;max-width:300px}
+.sidebar{display:grid;gap:12px}
+.panel{background:var(--ink-1);border:2px solid var(--line);padding:13px;box-shadow:4px 4px 0 var(--shadow)}
+.panel-title{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--gold);font-size:12px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px}
+.location-list{display:grid;gap:7px}
+.location-button{text-align:left;padding:9px 10px;font-size:12px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.location-button.active{border-color:var(--gold);color:var(--gold);background:#263b42}
+.location-button small{color:var(--muted);font-size:9px}
+.quest{color:var(--muted);font-size:12px}
+.quest strong{color:var(--paper)}
+.progress-track{height:9px;background:var(--ink-0);border:1px solid var(--line);margin-top:9px}
+.progress-fill{height:100%;width:0;background:var(--mint);transition:width .2s ease-out}
+.catch-empty{color:var(--muted);font-size:12px}
+.catch-name{font-size:17px;color:var(--gold);font-weight:700;line-height:1.2}
+.catch-tags{display:flex;gap:5px;flex-wrap:wrap;margin:7px 0}
+.tag{font-size:9px;text-transform:uppercase;letter-spacing:.06em;border:1px solid var(--line);padding:3px 5px;color:var(--cyan)}
+.catch-details{font-size:12px;color:var(--muted);display:grid;gap:3px}
+.catch-details b{color:var(--paper)}
+.overlay{position:absolute;inset:0;z-index:4;background:rgba(9,19,31,.76);display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;backdrop-filter:blur(1px)}
+.overlay-content{width:100%}
+.overlay-logo{color:var(--gold);font-size:clamp(22px,5vw,48px);line-height:1;text-shadow:4px 4px 0 #9c5146;letter-spacing:.05em;margin-bottom:12px}
+.overlay-text{color:var(--paper);font-size:clamp(10px,1.8vw,15px);max-width:520px;margin:0 auto 16px}
+.overlay-buttons{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.toast{position:absolute;z-index:3;left:50%;top:12px;transform:translateX(-50%);width:max-content;max-width:90%;padding:7px 11px;color:var(--ink-0);background:var(--gold);border:2px solid var(--paper);box-shadow:3px 3px 0 var(--shadow);font-size:12px;font-weight:700;text-align:center;pointer-events:none}
+.modal-backdrop{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,11,18,.86)}
+.modal{width:min(580px,100%);max-height:90dvh;overflow:auto;background:var(--ink-1);border:3px solid var(--line);box-shadow:8px 8px 0 var(--shadow);padding:22px}
+.modal h2{color:var(--gold);font-size:22px;text-transform:uppercase;margin-bottom:10px}
+.modal p{color:var(--muted);font-size:14px;margin-bottom:15px}
+.modal-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.upgrade-list{display:grid;gap:9px}
+.upgrade{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;text-align:left;border:2px solid var(--line);padding:11px;background:var(--ink-2)}
+.upgrade h3{font-size:14px;color:var(--paper)}
+.upgrade p{font-size:11px;margin:3px 0 0}
+.upgrade-level{color:var(--cyan);font-size:11px;margin-top:4px}
+.result-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.result-cell{border:2px solid var(--line);padding:10px;text-align:center}
+.result-cell b{display:block;color:var(--gold);font-size:20px}
+.result-cell span{font-size:10px;color:var(--muted)}
+.footer{margin-top:18px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+kbd{font:inherit;color:var(--paper);border:1px solid var(--line);padding:1px 5px;background:var(--ink-2)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:900px){.game-layout{grid-template-columns:1fr}.sidebar{grid-template-columns:repeat(3,1fr)}.panel{min-width:0}.stats{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:640px){.app{padding:12px 10px 20px}.topbar{align-items:flex-start}.brand p{display:none}.brand-mark{width:30px;height:30px}.top-actions{gap:5px}.top-actions button{padding:8px;font-size:10px}.stats{grid-template-columns:repeat(3,1fr)}.stat{padding:7px 8px;border-bottom:1px solid var(--line)}.stat:nth-child(3){border-right:0}.stat:nth-child(n+4){border-bottom:0}.sidebar{grid-template-columns:1fr}.action-dock{grid-template-columns:1fr}.hint{max-width:none;text-align:center}.action-button{min-height:56px}.canvas-caption{font-size:9px}.overlay{padding:10px}.overlay-logo{margin-bottom:8px}.overlay-text{display:none}.overlay-buttons button{padding:9px 11px;font-size:11px}.modal{padding:16px}.upgrade{grid-template-columns:1fr}.upgrade button{width:100%}.footer{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="top">
+<header class="topbar">
+  <div class="brand"><div class="brand-mark" aria-hidden="true"></div><div><h1>Морской клёв</h1><p>Пиксельная экспедиция за редкой рыбой</p></div></div>
+  <div class="top-actions">
+    <button class="small" id="shopButton" type="button">СНАСТИ</button>
+    <button class="small" id="soundButton" type="button" aria-pressed="false">ЗВУК: ДА</button>
+    <button class="small" id="pauseButton" type="button">ПАУЗА</button>
+    <button class="small danger" id="restartButton" type="button">ПЕРЕЗАПУСК</button>
+  </div>
+</header>
+<section class="stats" aria-label="Игровая статистика">
+  <div class="stat"><span class="stat-label">Очки</span><span class="stat-value" id="scoreValue">0</span></div>
+  <div class="stat"><span class="stat-label">Монеты</span><span class="stat-value" id="coinsValue">0</span></div>
+  <div class="stat"><span class="stat-label">Улов</span><span class="stat-value" id="caughtValue">0</span></div>
+  <div class="stat"><span class="stat-label">Смена</span><span class="stat-value" id="timeValue">05:00</span></div>
+  <div class="stat"><span class="stat-label">Глубина</span><span class="stat-value" id="depthValue">—</span></div>
+</section>
+<main class="game-layout">
+  <section class="screen-column" aria-label="Игровое поле">
+    <div class="screen-frame" id="screenFrame">
+      <canvas id="gameCanvas" width="480" height="270" aria-label="Лодка с рыбаком в пиксельном океане"></canvas>
+      <div class="toast" id="toast" role="status" hidden></div>
+      <div class="overlay" id="titleOverlay">
+        <div class="overlay-content">
+          <h2 class="overlay-logo">МОРСКОЙ<br>КЛЁВ</h2>
+          <p class="overlay-text">Останови шкалу у отметки 100%, подсечь рыбу по сигналу и не дай леске порваться.</p>
+          <div class="overlay-buttons"><button class="primary" id="startButton" type="button">НАЧАТЬ РЫБАЛКУ</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="canvas-caption"><span id="locationCaption">ТИХАЯ БУХТА</span><span id="phaseCaption">ПРОБЕЛ / КЛИК — ДЕЙСТВИЕ</span></div>
+    <div class="action-dock">
+      <button class="action-button primary" id="actionButton" type="button" disabled>ЗАБРОСИТЬ УДОЧКУ</button>
+      <div class="hint" id="actionHint">Нажми ещё раз, когда стрелка окажется рядом со 100%.</div>
+    </div>
+  </section>
+  <aside class="sidebar">
+    <section class="panel"><h2 class="panel-title">Локации</h2><div class="location-list" id="locationList"></div></section>
+    <section class="panel"><h2 class="panel-title">Цель экспедиции</h2><div class="quest" id="questText"></div><div class="progress-track"><div class="progress-fill" id="questProgress"></div></div></section>
+    <section class="panel"><h2 class="panel-title">Последний улов</h2><div id="lastCatch"><div class="catch-empty">Садок пока пуст.<br>Первый заброс ждёт.</div></div></section>
+  </aside>
+</main>
+<footer class="footer"><span><kbd>ПРОБЕЛ</kbd> действие · <kbd>P</kbd> пауза · <kbd>M</kbd> звук</span><span>Прогресс сохраняется в этом браузере</span></footer>
+</div>
+<div class="modal-backdrop" id="modalBackdrop" hidden>
+  <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></section>
+</div>
+<div class="sr-only" id="liveStatus" aria-live="polite"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
