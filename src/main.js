@@ -1,4 +1,4 @@
-import { LOCATIONS, RARITIES, MUTATIONS, FISH, UPGRADES, upgradeCost } from "./data.js";
+import { LOCATIONS, RARITIES, MUTATIONS, FISH, UPGRADES, WEATHERS, weatherFor, upgradeCost } from "./data.js";
 import { SoundEngine } from "./audio.js";
 
 const canvas = document.querySelector("#gameCanvas");
@@ -8,7 +8,7 @@ ctx.imageSmoothingEnabled = false;
 const $ = (selector) => document.querySelector(selector);
 const ui = {
   score: $("#scoreValue"), coins: $("#coinsValue"), caught: $("#caughtValue"),
-  time: $("#timeValue"), depth: $("#depthValue"), location: $("#locationCaption"),
+  weather: $("#weatherValue"), weatherText: $("#weatherText"), depth: $("#depthValue"), location: $("#locationCaption"),
   phase: $("#phaseCaption"), action: $("#actionButton"), hint: $("#actionHint"),
   title: $("#titleOverlay"), start: $("#startButton"), toast: $("#toast"),
   locations: $("#locationList"), quest: $("#questText"), questProgress: $("#questProgress"),
@@ -39,6 +39,7 @@ function freshSave() {
     version: VERSION, score: 0, coins: 0, totalCaught: 0, bestWeight: 0,
     unlocked: [true, false, false], location: 0,
     upgrades: { rod: 0, reel: 0, line: 0, lure: 0 },
+    discovered: [], records: {},
     lastCatch: null, kingCaught: false, sound: true
   };
 }
@@ -59,7 +60,12 @@ function loadSave() {
     }
     clean.kingCaught = Boolean(raw.kingCaught);
     clean.sound = raw.sound !== false;
-    if (raw.lastCatch && typeof raw.lastCatch.name === "string") clean.lastCatch = raw.lastCatch;
+    clean.discovered = Array.isArray(raw.discovered) ? [...new Set(raw.discovered.filter((id) => FISH.some((fish) => fish.id === id)))] : [];
+    clean.records = raw.records && typeof raw.records === "object" ? raw.records : {};
+    if (raw.lastCatch && typeof raw.lastCatch.name === "string") {
+      clean.lastCatch = raw.lastCatch;
+      if (!clean.discovered.includes(raw.lastCatch.id)) clean.discovered.push(raw.lastCatch.id);
+    }
   } catch {
     localStorage.removeItem(STORAGE_KEY);
   }
@@ -80,7 +86,8 @@ const game = {
   meter: 0, meterDirection: 1, accuracy: 0, castTime: 0,
   waitTime: 0, biteWindow: 0, depth: 0, hookX: 330, hookY: 86,
   fish: null, tension: 20, reelProgress: 10, fightTime: 0,
-  inputHeld: false, timeLeft: 300, sessionCaught: 0, sessionScore: 0,
+  inputHeld: false,
+  weatherId: "clear", weatherTime: 55,
   catchTime: 0, shake: 0, flash: 0, elapsed: 0,
   uiTimer: 0, toastTimer: 0, fps: 60, frames: 0, fpsTime: 0
 };
@@ -123,12 +130,30 @@ function resetFishing() {
 function startGame() {
   sound.unlock();
   game.mode = "playing";
-  game.timeLeft = 300; game.sessionCaught = 0; game.sessionScore = 0;
   resetFishing();
   ui.title.hidden = true;
   closeModal(false);
   updateInterface(true);
   showToast("Останови шкалу рядом со 100%");
+}
+
+function currentWeather() { return weatherFor(save.location, game.weatherId); }
+
+function setWeather(id, notify = true) {
+  game.weatherId = weatherFor(save.location, id).id;
+  game.weatherTime = 75 + random() * 55;
+  if (notify) {
+    const weather = currentWeather();
+    showToast(`Погода: ${weather.name}. ${weather.description}`, 3.2);
+    sound.play(weather.id === "clear" ? "click" : "perfect");
+  }
+  updateInterface(true);
+}
+
+function changeWeather() {
+  const options = WEATHERS.filter((weather) => weather.location === save.location && weather.id !== game.weatherId);
+  const next = options[Math.floor(random() * options.length)];
+  setWeather(next.id);
 }
 
 function maxDepth() { return 55 + save.upgrades.rod * 10; }
@@ -143,18 +168,21 @@ function chooseMutation() {
 
 function createFish(depth) {
   const location = save.location;
+  const weather = currentWeather();
   const candidates = FISH.filter((fish) => fish.location === location && !fish.legendary && fish.minDepth <= depth);
   const available = candidates.length ? candidates : FISH.filter((fish) => fish.location === location && !fish.legendary && fish.minDepth === 0);
-  if (location === 2 && depth >= 76 && random() < 0.07 + save.upgrades.lure * 0.018) {
+  const kingBonus = weather.fish.includes("king") ? 3.5 : 1;
+  if (location === 2 && depth >= 96 && random() < (0.025 + save.upgrades.lure * 0.01) * kingBonus) {
     return buildCatch(FISH.find((fish) => fish.legendary), depth);
   }
   const weights = { common: 58, uncommon: 25, rare: 10, epic: 3.5 };
+  const weightFor = (fish) => (weights[fish.rarity] + (fish.rarity === "common" ? 0 : save.upgrades.lure * 1.4)) * (weather.fish.includes(fish.id) ? 5 : 1);
   let total = 0;
-  for (const fish of available) total += weights[fish.rarity] + (fish.rarity === "common" ? 0 : save.upgrades.lure * 1.4);
+  for (const fish of available) total += weightFor(fish);
   let roll = random() * total;
   let selected = available[0];
   for (const fish of available) {
-    roll -= weights[fish.rarity] + (fish.rarity === "common" ? 0 : save.upgrades.lure * 1.4);
+    roll -= weightFor(fish);
     if (roll <= 0) { selected = fish; break; }
   }
   return buildCatch(selected, depth);
@@ -208,8 +236,14 @@ function landFish() {
   const fish = game.fish;
   game.phase = "caught"; game.catchTime = 2.6; game.inputHeld = false;
   save.score += fish.points;
-  const coins = Math.max(4, Math.round(fish.points * 0.38));
-  save.coins += coins; save.totalCaught++; game.sessionCaught++; game.sessionScore += fish.points;
+  const coins = Math.max(4, Math.round(fish.points * 0.27));
+  const isNewSpecies = !save.discovered.includes(fish.id);
+  if (isNewSpecies) save.discovered.push(fish.id);
+  const record = save.records[fish.id] || { count: 0, maxWeight: 0 };
+  record.count = Math.floor(Number(record.count) || 0) + 1;
+  record.maxWeight = Math.max(Number(record.maxWeight) || 0, fish.weight);
+  save.records[fish.id] = record;
+  save.coins += coins; save.totalCaught++;
   save.bestWeight = Math.max(save.bestWeight, fish.weight);
   save.lastCatch = { ...fish, coins };
   if (fish.legendary) save.kingCaught = true;
@@ -219,13 +253,8 @@ function landFish() {
   game.flash = fish.legendary ? 0.5 : 0.18;
   game.shake = fish.legendary ? 0.5 : 0.2;
   sound.play(fish.rarity === "epic" || fish.legendary ? "rare" : "catch");
-  showToast(`+${formatNumber(fish.points)} очков · +${coins} монет`, 2.4);
+  showToast(isNewSpecies ? `Новый вид в журнале: ${fish.name}!` : `+${formatNumber(fish.points)} очков · +${coins} монет`, 2.8);
   updateInterface(true);
-}
-
-function finishDay() {
-  game.mode = "results"; game.inputHeld = false;
-  openResults();
 }
 
 function showVictory() {
@@ -268,6 +297,7 @@ function selectLocation(index) {
     showToast(`Открыта локация: ${location.name}`);
   }
   save.location = index;
+  setWeather("clear", false);
   persist();
   updateInterface(true);
 }
@@ -304,15 +334,16 @@ function updateInterface(force = false) {
   ui.score.textContent = formatNumber(save.score);
   ui.coins.textContent = formatNumber(save.coins);
   ui.caught.textContent = formatNumber(save.totalCaught);
-  const seconds = Math.max(0, Math.ceil(game.timeLeft));
-  ui.time.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  const weather = currentWeather();
+  ui.weather.textContent = weather.name;
+  ui.weatherText.innerHTML = `<strong>${weather.name}</strong><br>${weather.description}. Событие действует ещё ${Math.ceil(game.weatherTime)} с.`;
   ui.depth.textContent = game.depth ? `${game.depth} м` : "—";
   ui.location.textContent = LOCATIONS[save.location].name.toUpperCase();
   const [actionText, hint] = phaseText();
   ui.action.textContent = actionText;
   ui.hint.textContent = hint;
   ui.action.disabled = game.mode !== "playing" || ["casting", "waiting", "caught"].includes(game.phase);
-  ui.pause.disabled = game.mode === "title" || game.mode === "results" || game.mode === "victory";
+  ui.pause.disabled = game.mode === "title" || game.mode === "victory";
   ui.sound.textContent = sound.enabled ? "ЗВУК: ДА" : "ЗВУК: НЕТ";
   ui.sound.setAttribute("aria-pressed", String(sound.enabled));
   ui.phase.textContent = game.phase === "reeling" ? `НАТЯЖЕНИЕ ${Math.round(game.tension)}%` : "ПРОБЕЛ / КЛИК — ДЕЙСТВИЕ";
@@ -320,13 +351,18 @@ function updateInterface(force = false) {
   if (save.kingCaught) {
     ui.quest.innerHTML = "<strong>Король глубин пойман!</strong><br>Можно продолжать коллекцию и улучшать рекорды.";
     ui.questProgress.style.width = "100%";
+  } else if (!save.unlocked[1]) {
+    ui.quest.innerHTML = "Открой <strong>Коралловый риф</strong>: поймай 12 рыб и накопи 900 монет.";
+    ui.questProgress.style.width = `${Math.round((Math.min(1, save.totalCaught / 12) * 0.18 + Math.min(1, save.coins / 900) * 0.12) * 100)}%`;
+  } else if (!save.unlocked[2]) {
+    ui.quest.innerHTML = "Открой <strong>Северную бездну</strong>: поймай 35 рыб и накопи 3000 монет.";
+    ui.questProgress.style.width = `${Math.round(30 + Math.min(1, save.totalCaught / 35) * 20 + Math.min(1, save.coins / 3000) * 15)}%`;
+  } else if (save.upgrades.rod < 5) {
+    ui.quest.innerHTML = "Улучши <strong>удилище до 5 уровня</strong>: Король глубин живёт не выше 96 метров.";
+    ui.questProgress.style.width = `${65 + save.upgrades.rod * 5}%`;
   } else {
-    const locationReady = save.unlocked[2];
-    ui.quest.innerHTML = locationReady
-      ? "Поймай <strong>Короля глубин</strong> в Северной бездне на глубине от 76 м."
-      : "Открой <strong>Северную бездну</strong>: 14 рыб и 900 монет. Затем найди её легендарного хозяина.";
-    const progress = Math.min(1, save.totalCaught / 14) * 0.45 + Math.min(1, save.coins / 900) * 0.35 + (save.unlocked[1] ? 0.1 : 0) + (save.unlocked[2] ? 0.1 : 0);
-    ui.questProgress.style.width = `${Math.round(progress * 100)}%`;
+    ui.quest.innerHTML = "Поймай <strong>Короля глубин</strong> от 96 м. Во время северного сияния его шанс заметно выше.";
+    ui.questProgress.style.width = "95%";
   }
 }
 
@@ -334,8 +370,12 @@ function openModal(html, kind, returnMode = game.mode) {
   game.returnMode = returnMode;
   ui.modal.innerHTML = html;
   ui.modal.dataset.kind = kind;
+  ui.modal.classList.toggle("wide", kind === "journal");
   ui.modalBackdrop.hidden = false;
-  requestAnimationFrame(() => ui.modal.querySelector("button")?.focus());
+  requestAnimationFrame(() => {
+    ui.modal.scrollTop = 0;
+    ui.modal.querySelector("button")?.focus({ preventScroll: true });
+  });
 }
 
 function closeModal(restore = true) {
@@ -345,8 +385,26 @@ function closeModal(restore = true) {
   updateInterface(true);
 }
 
+function openJournal() {
+  if (game.mode === "victory") return;
+  const returnMode = game.mode;
+  game.mode = "modal";
+  const entries = FISH.map((fish) => {
+    const unlocked = save.discovered.includes(fish.id);
+    const location = LOCATIONS[fish.location].name;
+    if (!unlocked) {
+      return `<article class="fish-entry locked"><h3>Неизвестный вид</h3><p>${location} · глубина от ${fish.minDepth} м</p><p>Запись откроется после первой поимки.</p></article>`;
+    }
+    const record = save.records[fish.id] || { count: 1, maxWeight: 0 };
+    const preferred = WEATHERS.filter((weather) => weather.fish.includes(fish.id)).map((weather) => weather.name).join(", ");
+    const activeBonus = currentWeather().fish.includes(fish.id);
+    return `<article class="fish-entry"><h3>${fish.name}</h3><div class="catch-tags"><span class="tag" style="color:${RARITIES[fish.rarity].color}">${RARITIES[fish.rarity].name}</span><span class="tag">${location}</span></div><p>Глубина: от ${fish.minDepth} м · масса: ${fish.min}–${fish.max} кг</p><p>${preferred ? `Любимая погода: ${preferred}` : "Погодных предпочтений нет"}</p>${activeBonus ? '<div class="weather-bonus">Сейчас шанс поимки увеличен в 5 раз</div>' : ""}<div class="fish-record">Поймано: ${record.count} · рекорд: ${Number(record.maxWeight).toFixed(2)} кг</div></article>`;
+  }).join("");
+  openModal(`<h2 id="modalTitle">Журнал рыбака</h2><div class="journal-summary"><span>Открыто видов: <strong>${save.discovered.length}/${FISH.length}</strong></span><span>Новые записи появляются после поимки</span></div><div class="journal-list">${entries}</div><div class="modal-actions"><button class="primary" type="button" data-close>ЗАКРЫТЬ ЖУРНАЛ</button></div>`, "journal", returnMode);
+}
+
 function openShop() {
-  if (["results", "victory"].includes(game.mode)) return;
+  if (game.mode === "victory") return;
   const returnMode = game.mode;
   game.mode = "modal";
   renderShop(returnMode);
@@ -378,7 +436,7 @@ function buyUpgrade(id) {
 function openPause() {
   if (game.mode !== "playing") return;
   game.mode = "paused"; game.inputHeld = false;
-  openModal(`<h2 id="modalTitle">Пауза</h2><p>Смена и рыба ждут. Таймер и натяжение лески остановлены.</p><div class="modal-actions"><button class="primary" type="button" data-resume>ПРОДОЛЖИТЬ</button><button type="button" data-shop>СНАСТИ</button><button class="danger" type="button" data-restart>ПЕРЕЗАПУСК</button></div>`, "pause", "playing");
+  openModal(`<h2 id="modalTitle">Пауза</h2><p>Рыбалка, погода и натяжение лески остановлены.</p><div class="modal-actions"><button class="primary" type="button" data-resume>ПРОДОЛЖИТЬ</button><button type="button" data-shop>СНАСТИ</button><button class="danger" type="button" data-restart>ПЕРЕЗАПУСК</button></div>`, "pause", "playing");
 }
 
 function openRestart() {
@@ -392,17 +450,14 @@ function confirmRestart() {
   localStorage.removeItem(STORAGE_KEY);
   save = freshSave(); hasSave = false;
   sound.enabled = true; seed = ((Date.now() ^ 0x9e3779b9) >>> 0);
-  game.mode = "playing"; game.timeLeft = 300; game.sessionCaught = 0; game.sessionScore = 0;
+  game.mode = "playing";
+  setWeather("clear", false);
   resetFishing(); closeModal(false); ui.title.hidden = true;
   updateInterface(true); showToast("Новая игра начата");
 }
 
-function openResults() {
-  openModal(`<h2 id="modalTitle">Смена окончена</h2><p>Лодка возвращается в гавань. Прогресс и рекорды сохранены.</p><div class="result-grid"><div class="result-cell"><b>${game.sessionCaught}</b><span>РЫБ ЗА СМЕНУ</span></div><div class="result-cell"><b>${formatNumber(game.sessionScore)}</b><span>ОЧКОВ ЗА СМЕНУ</span></div><div class="result-cell"><b>${save.bestWeight.toFixed(1)}</b><span>РЕКОРД, КГ</span></div></div><div class="modal-actions"><button class="primary" type="button" data-new-day>НОВАЯ СМЕНА</button><button type="button" data-title>В ГЛАВНОЕ МЕНЮ</button></div>`, "results", "results");
-}
-
 function openVictory() {
-  openModal(`<h2 id="modalTitle">Легенда поймана!</h2><p>Король глубин на борту. Экспедиция завершена, но ты можешь продолжить ловлю, собирать мутации и ставить рекорды.</p><div class="result-grid"><div class="result-cell"><b>${formatNumber(save.score)}</b><span>ВСЕГО ОЧКОВ</span></div><div class="result-cell"><b>${save.totalCaught}</b><span>ВСЕГО РЫБ</span></div><div class="result-cell"><b>${save.bestWeight.toFixed(1)}</b><span>РЕКОРД, КГ</span></div></div><div class="modal-actions"><button class="primary" type="button" data-continue>ПРОДОЛЖИТЬ ЛОВЛЮ</button><button type="button" data-new-day>НОВАЯ СМЕНА</button></div>`, "victory", "victory");
+  openModal(`<h2 id="modalTitle">Легенда поймана!</h2><p>Король глубин на борту. Экспедиция завершена, но ты можешь продолжить ловлю, собирать мутации и ставить рекорды.</p><div class="result-grid"><div class="result-cell"><b>${formatNumber(save.score)}</b><span>ВСЕГО ОЧКОВ</span></div><div class="result-cell"><b>${save.totalCaught}</b><span>ВСЕГО РЫБ</span></div><div class="result-cell"><b>${save.bestWeight.toFixed(1)}</b><span>РЕКОРД, КГ</span></div></div><div class="modal-actions"><button class="primary" type="button" data-continue>ПРОДОЛЖИТЬ ЛОВЛЮ</button><button type="button" data-title>В ГЛАВНОЕ МЕНЮ</button></div>`, "victory", "victory");
 }
 
 function update(dt) {
@@ -436,8 +491,8 @@ function update(dt) {
   sound.update(dt, game.mode === "playing");
   if (game.mode !== "playing") { updateInterface(); return; }
 
-  game.timeLeft -= dt;
-  if (game.timeLeft <= 0) { game.timeLeft = 0; finishDay(); updateInterface(true); return; }
+  game.weatherTime -= dt;
+  if (game.weatherTime <= 0) changeWeather();
 
   if (game.phase === "charging") {
     game.meter += game.meterDirection * (92 + save.location * 8) * dt;
@@ -498,13 +553,6 @@ function toggleSound() {
   updateInterface(true);
 }
 
-function newDay() {
-  game.mode = "playing"; game.timeLeft = 300;
-  game.sessionCaught = 0; game.sessionScore = 0;
-  resetFishing(); closeModal(false); ui.title.hidden = true;
-  updateInterface(true); showToast("Новая пятиминутная смена");
-}
-
 ui.start.addEventListener("click", startGame);
 ui.action.addEventListener("pointerdown", (event) => {
   event.preventDefault();
@@ -531,7 +579,7 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "KeyP" || event.code === "Escape") {
     if (game.mode === "playing") openPause();
     else if (game.mode === "paused") { game.mode = "playing"; closeModal(false); }
-    else if (game.mode === "modal" && ["shop", "restart"].includes(ui.modal.dataset.kind)) closeModal();
+    else if (game.mode === "modal" && ["shop", "journal", "restart"].includes(ui.modal.dataset.kind)) closeModal();
   }
   if (event.code === "KeyM") toggleSound();
 });
@@ -539,6 +587,7 @@ window.addEventListener("keyup", (event) => { if (event.code === "Space") game.i
 window.addEventListener("blur", () => { game.inputHeld = false; });
 document.addEventListener("visibilitychange", () => { if (document.hidden && game.mode === "playing") openPause(); });
 
+$("#journalButton").addEventListener("click", openJournal);
 $("#shopButton").addEventListener("click", openShop);
 $("#soundButton").addEventListener("click", toggleSound);
 $("#pauseButton").addEventListener("click", openPause);
@@ -559,7 +608,6 @@ ui.modal.addEventListener("click", (event) => {
   if (button.hasAttribute("data-shop")) { game.mode = "modal"; renderShop("playing"); }
   if (button.hasAttribute("data-restart")) { game.mode = "playing"; openRestart(); }
   if (button.hasAttribute("data-confirm-restart")) confirmRestart();
-  if (button.hasAttribute("data-new-day")) newDay();
   if (button.hasAttribute("data-continue")) { game.mode = "playing"; resetFishing(); closeModal(false); }
   if (button.hasAttribute("data-title")) {
     game.mode = "title"; closeModal(false); resetFishing(); ui.title.hidden = false;
@@ -567,7 +615,7 @@ ui.modal.addEventListener("click", (event) => {
   }
 });
 ui.modalBackdrop.addEventListener("click", (event) => {
-  if (event.target === ui.modalBackdrop && ["shop", "restart"].includes(ui.modal.dataset.kind)) closeModal();
+  if (event.target === ui.modalBackdrop && ["shop", "journal", "restart"].includes(ui.modal.dataset.kind)) closeModal();
 });
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -640,6 +688,36 @@ function drawAbyssRocks() {
     const h = 7 + (i * 13) % 21;
     rect(x, 270 - h, 32, h, "#0b172a"); rect(x + 6, 264 - h, 18, 6, "#0b172a");
     if (i % 3 === 0) rect(x + 17, 260 - h, 2, 2, "#6aa2a0");
+  }
+}
+
+function drawWeather() {
+  const id = currentWeather().id;
+  if (id === "rain" || id === "storm") {
+    if (id === "storm") { ctx.globalAlpha = 0.22; rect(0, 0, 480, 270, "#071321"); ctx.globalAlpha = 1; }
+    const count = id === "storm" ? 58 : 36;
+    for (let i = 0; i < count; i++) {
+      const x = (i * 43 + game.elapsed * 47) % 520 - 20;
+      const y = (i * 29 + game.elapsed * (id === "storm" ? 120 : 85)) % 105;
+      rect(x, y, 1, id === "storm" ? 7 : 5, "#b9d8d5");
+    }
+  } else if (id === "cold") {
+    ctx.globalAlpha = 0.2;
+    for (let i = 0; i < 5; i++) rect((i * 117 + game.elapsed * 5) % 560 - 60, 42 + i * 10, 100, 5, "#e3eee5");
+    ctx.globalAlpha = 1;
+  } else if (id === "aurora") {
+    ctx.globalAlpha = 0.28;
+    for (let i = 0; i < 4; i++) {
+      const y = 13 + i * 9 + Math.round(Math.sin(game.elapsed * 0.8 + i) * 3);
+      rect(40 + i * 18, y, 310 - i * 30, 4, i % 2 ? "#70d6a5" : "#7cc8d8");
+    }
+    ctx.globalAlpha = 1;
+  } else if (id === "bloom") {
+    for (let i = 0; i < 32; i++) {
+      const x = (i * 67 + 19) % 470;
+      const y = 105 + ((i * 31 - game.elapsed * 5 + 400) % 150);
+      rect(x, y, i % 4 === 0 ? 2 : 1, 1, i % 3 ? "#d8c976" : "#80d4ae");
+    }
   }
 }
 
@@ -746,7 +824,7 @@ function drawBar(x, y, w, h, value, color, label) {
 function drawGameplayUI() {
   if (game.mode === "title") return;
   text(LOCATIONS[save.location].short, 10, 9, 8, LOCATIONS[save.location].accent);
-  text(`СМЕНА ${Math.ceil(game.timeLeft)} С`, 470, 9, 7, "#d5e5d8", "right");
+  text(currentWeather().name.toUpperCase(), 470, 9, 7, "#d5e5d8", "right");
   if (game.phase === "charging") {
     rect(80, 224, 320, 29, "#09131f"); rect(84, 228, 312, 21, "#203e4b");
     rect(369, 232, 23, 13, game.meter >= 97 ? "#fff0a6" : "#70d6a5");
@@ -782,7 +860,7 @@ function render() {
   const shakeX = game.shake > 0 && !reducedMotion ? Math.round(Math.sin(game.elapsed * 83) * 1.5) : 0;
   const shakeY = game.shake > 0 && !reducedMotion ? Math.round(Math.cos(game.elapsed * 97)) : 0;
   ctx.save(); ctx.translate(shakeX, shakeY);
-  drawBackground(); drawAmbientLife(); drawBoat(); drawLineAndHook();
+  drawBackground(); drawWeather(); drawAmbientLife(); drawBoat(); drawLineAndHook();
   for (const p of particles) if (p.active) rect(p.x, p.y, p.size, p.size, p.color);
   drawGameplayUI();
   if (game.flash > 0) { ctx.globalAlpha = Math.min(0.35, game.flash); rect(0, 0, 480, 270, "#fff5c7"); ctx.globalAlpha = 1; }
@@ -810,6 +888,8 @@ window.__gameProbe = () => ({
   depth: game.depth, tension: game.tension, reelProgress: game.reelProgress,
   score: save.score, coins: save.coins, caught: save.totalCaught, location: save.location,
   upgrades: { ...save.upgrades }, fps: game.fps,
+  weather: currentWeather().id, weatherTime: game.weatherTime,
+  discovered: [...save.discovered], records: { ...save.records },
   particles: particles.reduce((sum, p) => sum + (p.active ? 1 : 0), 0)
 });
 
@@ -827,9 +907,11 @@ if (query.get("test") === "1") {
     },
     addCoins(value) { save.coins += value; persist(); updateInterface(true); },
     setCaught(value) { save.totalCaught = value; persist(); updateInterface(true); },
-    setLocation(index) { save.unlocked[index] = true; save.location = index; resetFishing(); updateInterface(true); },
-    endDay() { game.timeLeft = 0.02; },
-    win() { game.fish = buildCatch(FISH.find((fish) => fish.legendary), 90); landFish(); game.catchTime = 0.02; },
+    setLocation(index) { save.unlocked[index] = true; save.location = index; setWeather("clear", false); resetFishing(); updateInterface(true); },
+    setWeather(id) { setWeather(id, false); },
+    tickWeather() { game.weatherTime = 0.02; },
+    sampleSpecies(depth, count = 100) { return Array.from({ length: count }, () => createFish(depth).id); },
+    win() { game.fish = buildCatch(FISH.find((fish) => fish.legendary), 100); landFish(); game.catchTime = 0.02; },
     snapshot: () => ({ game, save })
   };
 }

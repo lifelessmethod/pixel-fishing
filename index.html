@@ -86,6 +86,17 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 .result-cell{border:2px solid var(--line);padding:10px;text-align:center}
 .result-cell b{display:block;color:var(--gold);font-size:20px}
 .result-cell span{font-size:10px;color:var(--muted)}
+.modal.wide{width:min(840px,100%)}
+.journal-summary{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px;color:var(--muted);font-size:13px}
+.journal-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;text-align:left}
+.fish-entry{border:2px solid var(--line);background:var(--ink-2);padding:11px;min-width:0}
+.fish-entry.locked{background:var(--ink-1);color:var(--muted)}
+.fish-entry h3{font-size:14px;color:var(--gold);margin-bottom:5px}
+.fish-entry.locked h3{color:var(--muted)}
+.fish-entry p{font-size:11px;margin:3px 0 0}
+.fish-record{color:var(--cyan);font-size:11px;margin-top:7px}
+.weather-bonus{color:var(--mint);font-size:10px;margin-top:6px}
+@media(max-width:560px){.journal-list{grid-template-columns:1fr}.journal-summary{align-items:flex-start;flex-direction:column}}
 .footer{margin-top:18px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 kbd{font:inherit;color:var(--paper);border:1px solid var(--line);padding:1px 5px;background:var(--ink-2)}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -99,6 +110,7 @@ kbd{font:inherit;color:var(--paper);border:1px solid var(--line);padding:1px 5px
 <header class="topbar">
   <div class="brand"><div class="brand-mark" aria-hidden="true"></div><div><h1>Морской клёв</h1><p>Пиксельная экспедиция за редкой рыбой</p></div></div>
   <div class="top-actions">
+    <button class="small" id="journalButton" type="button">ЖУРНАЛ</button>
     <button class="small" id="shopButton" type="button">СНАСТИ</button>
     <button class="small" id="soundButton" type="button" aria-pressed="false">ЗВУК: ДА</button>
     <button class="small" id="pauseButton" type="button">ПАУЗА</button>
@@ -109,7 +121,7 @@ kbd{font:inherit;color:var(--paper);border:1px solid var(--line);padding:1px 5px
   <div class="stat"><span class="stat-label">Очки</span><span class="stat-value" id="scoreValue">0</span></div>
   <div class="stat"><span class="stat-label">Монеты</span><span class="stat-value" id="coinsValue">0</span></div>
   <div class="stat"><span class="stat-label">Улов</span><span class="stat-value" id="caughtValue">0</span></div>
-  <div class="stat"><span class="stat-label">Смена</span><span class="stat-value" id="timeValue">05:00</span></div>
+  <div class="stat"><span class="stat-label">Погода</span><span class="stat-value" id="weatherValue">Ясно</span></div>
   <div class="stat"><span class="stat-label">Глубина</span><span class="stat-value" id="depthValue">—</span></div>
 </section>
 <main class="game-layout">
@@ -133,6 +145,7 @@ kbd{font:inherit;color:var(--paper);border:1px solid var(--line);padding:1px 5px
   </section>
   <aside class="sidebar">
     <section class="panel"><h2 class="panel-title">Локации</h2><div class="location-list" id="locationList"></div></section>
+    <section class="panel"><h2 class="panel-title">Погодное событие</h2><div class="quest" id="weatherText">Ясно. Обычные шансы на все виды.</div></section>
     <section class="panel"><h2 class="panel-title">Цель экспедиции</h2><div class="quest" id="questText"></div><div class="progress-track"><div class="progress-fill" id="questProgress"></div></div></section>
     <section class="panel"><h2 class="panel-title">Последний улов</h2><div id="lastCatch"><div class="catch-empty">Садок пока пуст.<br>Первый заброс ждёт.</div></div></section>
   </aside>

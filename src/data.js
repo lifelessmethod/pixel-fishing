@@ -1,3 +1,19 @@
+export const WEATHERS = [
+  { id: "clear", location: 0, name: "Ясно", description: "Обычные шансы на все виды", fish: [] },
+  { id: "rain", location: 0, name: "Дождь", description: "Чаще клюют скумбрия и лаврак", fish: ["mackerel", "bass"] },
+  { id: "cold", location: 0, name: "Холодный туман", description: "Чаще клюют камбала и лаврак", fish: ["flounder", "bass"] },
+  { id: "clear", location: 1, name: "Ясно", description: "Обычные шансы на все виды", fish: [] },
+  { id: "bloom", location: 1, name: "Цветение рифа", description: "Чаще клюют клоун, попугай и скат", fish: ["clown", "parrot", "ray"] },
+  { id: "rain", location: 1, name: "Тропический ливень", description: "Чаще клюёт жёлтопёрый тунец", fish: ["tuna"] },
+  { id: "clear", location: 2, name: "Ясно", description: "Обычные шансы на все виды", fish: [] },
+  { id: "aurora", location: 2, name: "Северное сияние", description: "Чаще клюют удильщик и Король глубин", fish: ["lantern", "king"] },
+  { id: "storm", location: 2, name: "Глубокий шторм", description: "Чаще клюют хаулиодия и ремнетел", fish: ["fang", "oar"] }
+];
+
+export function weatherFor(location, id) {
+  return WEATHERS.find((weather) => weather.location === location && weather.id === id) || WEATHERS.find((weather) => weather.location === location);
+}
+
 export const LOCATIONS = [
   {
     id: "bay", name: "Тихая бухта", short: "БУХТА", cost: 0, requiredCatch: 0,
@@ -6,13 +22,13 @@ export const LOCATIONS = [
     accent: "#ffd166"
   },
   {
-    id: "reef", name: "Коралловый риф", short: "РИФ", cost: 300, requiredCatch: 5,
+    id: "reef", name: "Коралловый риф", short: "РИФ", cost: 900, requiredCatch: 12,
     description: "Больше редких видов и мутаций",
     sky: ["#f29f7c", "#ffd69a"], water: ["#257f87", "#15556b", "#102f4c"],
     accent: "#ef6f6c"
   },
   {
-    id: "abyss", name: "Северная бездна", short: "БЕЗДНА", cost: 900, requiredCatch: 14,
+    id: "abyss", name: "Северная бездна", short: "БЕЗДНА", cost: 3000, requiredCatch: 35,
     description: "Глубоководная рыба и Король глубин",
     sky: ["#48516e", "#8a7c91"], water: ["#263f5d", "#152a48", "#091a32"],
     accent: "#9ad1d4"
@@ -47,16 +63,16 @@ export const FISH = [
   { id: "lantern", location: 2, name: "Светящийся удильщик", rarity: "uncommon", minDepth: 0, min: 1, max: 5, base: 105, difficulty: 1.2, color: "#7fa49f", shape: 4 },
   { id: "fang", location: 2, name: "Клыкастая хаулиодия", rarity: "rare", minDepth: 24, min: 2, max: 9, base: 190, difficulty: 1.6, color: "#7986a3", shape: 0 },
   { id: "oar", location: 2, name: "Ремнетел-змеевик", rarity: "epic", minDepth: 52, min: 8, max: 35, base: 310, difficulty: 1.85, color: "#bd7081", shape: 5 },
-  { id: "king", location: 2, name: "Король глубин", rarity: "legendary", minDepth: 76, min: 35, max: 95, base: 700, difficulty: 2.05, color: "#e0b85e", shape: 4, legendary: true }
+  { id: "king", location: 2, name: "Король глубин", rarity: "legendary", minDepth: 96, min: 35, max: 95, base: 700, difficulty: 2.05, color: "#e0b85e", shape: 4, legendary: true }
 ];
 
 export const UPGRADES = [
-  { id: "rod", name: "Карбоновое удилище", description: "+10 м предельной глубины и +12 кг прочности", max: 5, baseCost: 90 },
-  { id: "reel", name: "Морская катушка", description: "Быстрее вываживание рыбы", max: 5, baseCost: 110 },
-  { id: "line", name: "Плетёная леска", description: "Медленнее растёт натяжение, быстрее спадает", max: 5, baseCost: 100 },
-  { id: "lure", name: "Сияющая приманка", description: "Быстрее клёв и выше шанс редкой мутации", max: 5, baseCost: 130 }
+  { id: "rod", name: "Карбоновое удилище", description: "+10 м предельной глубины и +12 кг прочности", max: 5, baseCost: 140 },
+  { id: "reel", name: "Морская катушка", description: "Быстрее вываживание рыбы", max: 5, baseCost: 160 },
+  { id: "line", name: "Плетёная леска", description: "Медленнее растёт натяжение, быстрее спадает", max: 5, baseCost: 150 },
+  { id: "lure", name: "Сияющая приманка", description: "Быстрее клёв и выше шанс редкой мутации", max: 5, baseCost: 180 }
 ];
 
 export function upgradeCost(upgrade, level) {
-  return Math.round(upgrade.baseCost * (1 + level * 0.85));
+  return Math.round(upgrade.baseCost * (1 + level * 1.05));
 }
