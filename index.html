@@ -103,6 +103,10 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 .footer{margin-top:18px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 kbd{font:inherit;color:var(--paper);border:1px solid var(--line);padding:1px 5px;background:var(--ink-2)}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#codeInspector{position:fixed;z-index:50;width:min(470px,calc(100vw - 24px));max-height:42dvh;overflow:hidden;display:none;pointer-events:none;background:#09131f;border:2px solid var(--gold);box-shadow:6px 6px 0 rgba(5,11,18,.8);padding:12px;color:var(--paper)}
+#codeInspector.visible{display:block}
+#codeInspector strong{display:block;color:var(--gold);font-size:12px;margin-bottom:8px}
+#codeInspector pre{margin:0;overflow:hidden;white-space:pre-wrap;word-break:break-word;font:11px/1.45 "Courier New",monospace;color:#b9e6d0}
 @media(max-width:900px){.game-layout{grid-template-columns:1fr}.sidebar{grid-template-columns:repeat(3,1fr)}.panel{min-width:0}.stats{grid-template-columns:repeat(5,1fr)}}
 @media(max-width:640px){.app{padding:12px 10px 20px}.topbar{align-items:flex-start}.brand p{display:none}.brand-mark{width:30px;height:30px}.top-actions{gap:5px}.top-actions button{padding:8px;font-size:10px}.stats{grid-template-columns:repeat(3,1fr)}.stat{padding:7px 8px;border-bottom:1px solid var(--line)}.stat:nth-child(3){border-right:0}.stat:nth-child(n+4){border-bottom:0}.sidebar{grid-template-columns:1fr}.action-dock{grid-template-columns:1fr}.hint{max-width:none;text-align:center}.action-button{min-height:56px}.canvas-caption{font-size:9px}.overlay{padding:10px}.overlay-logo{margin-bottom:8px}.overlay-text{display:none}.overlay-buttons button{padding:9px 11px;font-size:11px}.modal{padding:16px}.upgrade{grid-template-columns:1fr}.upgrade button{width:100%}.footer{font-size:10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -113,14 +117,14 @@ kbd{font:inherit;color:var(--paper);border:1px solid var(--line);padding:1px 5px
 <header class="topbar">
   <div class="brand"><div class="brand-mark" aria-hidden="true"></div><div><h1>Морской клёв</h1><p>Пиксельная экспедиция за редкой рыбой</p></div></div>
   <div class="top-actions">
-    <button class="small" id="journalButton" type="button">ЖУРНАЛ</button>
-    <button class="small" id="shopButton" type="button">СНАСТИ</button>
-    <button class="small" id="soundButton" type="button" aria-pressed="false">ЗВУК: ДА</button>
-    <button class="small" id="pauseButton" type="button">ПАУЗА</button>
-    <button class="small danger" id="restartButton" type="button">ПЕРЕЗАПУСК</button>
+    <button class="small" id="journalButton" type="button" data-code="openJournal">ЖУРНАЛ</button>
+    <button class="small" id="shopButton" type="button" data-code="openShop">СНАСТИ</button>
+    <button class="small" id="soundButton" type="button" aria-pressed="false" data-code="toggleSound">ЗВУК: ДА</button>
+    <button class="small" id="pauseButton" type="button" data-code="openPause">ПАУЗА</button>
+    <button class="small danger" id="restartButton" type="button" data-code="openRestart">ПЕРЕЗАПУСК</button>
   </div>
 </header>
-<section class="stats" aria-label="Игровая статистика">
+<section class="stats" aria-label="Игровая статистика" data-code="updateInterface">
   <div class="stat"><span class="stat-label">Очки</span><span class="stat-value" id="scoreValue">0</span></div>
   <div class="stat"><span class="stat-label">Монеты</span><span class="stat-value" id="coinsValue">0</span></div>
   <div class="stat"><span class="stat-label">Улов</span><span class="stat-value" id="caughtValue">0</span></div>
@@ -130,33 +134,33 @@ kbd{font:inherit;color:var(--paper);border:1px solid var(--line);padding:1px 5px
 <main class="game-layout">
   <section class="screen-column" aria-label="Игровое поле">
     <div class="screen-frame" id="screenFrame">
-      <canvas id="gameCanvas" width="480" height="270" aria-label="Лодка с рыбаком в пиксельном океане"></canvas>
+      <canvas id="gameCanvas" width="480" height="270" aria-label="Лодка с рыбаком в пиксельном океане" data-code="render"></canvas>
       <div class="toast" id="toast" role="status" hidden></div>
       <div class="overlay" id="titleOverlay">
         <div class="overlay-content">
           <h2 class="overlay-logo">МОРСКОЙ<br>КЛЁВ</h2>
           <p class="overlay-text">Останови шкалу у отметки 100%, подсечь рыбу по сигналу и не дай леске порваться.</p>
-          <div class="overlay-buttons"><button class="primary" id="startButton" type="button">НАЧАТЬ РЫБАЛКУ</button></div>
+          <div class="overlay-buttons"><button class="primary" id="startButton" type="button" data-code="startGame">НАЧАТЬ РЫБАЛКУ</button></div>
         </div>
       </div>
     </div>
     <div class="canvas-caption"><span id="locationCaption">ТИХАЯ БУХТА</span><span id="phaseCaption">ПРОБЕЛ / КЛИК — ДЕЙСТВИЕ</span></div>
     <div class="action-dock">
-      <button class="action-button primary" id="actionButton" type="button" disabled>ЗАБРОСИТЬ УДОЧКУ</button>
+      <button class="action-button primary" id="actionButton" type="button" data-code="doAction" disabled>ЗАБРОСИТЬ УДОЧКУ</button>
       <div class="hint" id="actionHint">Нажми ещё раз, когда стрелка окажется рядом со 100%.</div>
     </div>
   </section>
   <aside class="sidebar">
-    <section class="panel"><h2 class="panel-title">Локации</h2><div class="location-list" id="locationList"></div></section>
-    <section class="panel"><h2 class="panel-title">Погодное событие</h2><div class="quest" id="weatherText">Ясно. Обычные шансы на все виды.</div></section>
-    <section class="panel"><h2 class="panel-title">Цель экспедиции</h2><div class="quest" id="questText"></div><div class="progress-track"><div class="progress-fill" id="questProgress"></div></div></section>
-    <section class="panel"><h2 class="panel-title">Последний улов</h2><div id="lastCatch"><div class="catch-empty">Садок пока пуст.<br>Первый заброс ждёт.</div></div></section>
+    <section class="panel" data-code="selectLocation"><h2 class="panel-title">Локации</h2><div class="location-list" id="locationList"></div></section>
+    <section class="panel" data-code="currentWeather"><h2 class="panel-title">Погодное событие</h2><div class="quest" id="weatherText">Ясно. Обычные шансы на все виды.</div></section>
+    <section class="panel" data-code="updateInterface"><h2 class="panel-title">Цель экспедиции</h2><div class="quest" id="questText"></div><div class="progress-track"><div class="progress-fill" id="questProgress"></div></div></section>
+    <section class="panel" data-code="landFish"><h2 class="panel-title">Последний улов</h2><div id="lastCatch"><div class="catch-empty">Садок пока пуст.<br>Первый заброс ждёт.</div></div></section>
   </aside>
 </main>
-<footer class="footer"><span><kbd>ПРОБЕЛ</kbd> действие · <kbd>P</kbd> пауза · <kbd>M</kbd> звук</span><span>Прогресс сохраняется в этом браузере</span></footer>
+<footer class="footer"><span><kbd>ПРОБЕЛ</kbd> действие · <kbd>P</kbd> пауза · <kbd>M</kbd> звук</span><span><kbd>SHIFT</kbd> + наведение — код элемента</span><span>Прогресс сохраняется в этом браузере</span></footer>
 </div>
 <div class="modal-backdrop" id="modalBackdrop" hidden>
-  <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></section>
+  <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" data-code="openModal"></section>
 </div>
 <div class="sr-only" id="liveStatus" aria-live="polite"></div>
 <script type="module" src="./src/main.js"></script>
